@@ -101,7 +101,9 @@ def seed_health_checks():
 def seed_incidents():
     print("🚨 Inserindo histórico de incidentes...")
     databases = {row["name"]: row["id"] for row in db.execute_query("SELECT id, name FROM databases")}
-    counter = 1
+    # Continua a contagem a partir do último ticket existente (triggers automáticos podem ter criado alguns)
+    last = db.execute_query("SELECT COALESCE(MAX(id), 0) AS max_id FROM incidents")
+    counter = (last[0]["max_id"] if last else 0) + 1
 
     for db_name, severity, status, title, resolution, sla_min in INCIDENTS_DATA:
         db_id = databases.get(db_name)
