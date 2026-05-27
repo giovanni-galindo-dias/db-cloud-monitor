@@ -1,0 +1,6 @@
+# Dependências mínimas (SQLite nativo — sem instalar nada extra)
+# Para GCP com Cloud SQL PostgreSQL, adicione:
+# sqlalchemy>=2.0
+# pg8000>=1.30
+# Para Oracle:
+# cx_Oracle>=8.0  ou  oracledb>=1.0

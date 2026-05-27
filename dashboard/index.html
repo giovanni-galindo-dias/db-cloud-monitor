@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DB Cloud Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #0a0e1a;
+    --surface:   #111827;
+    --surface2:  #1a2236;
+    --border:    #1f2d47;
+    --accent:    #4f8ef7;
+    --accent2:   #38d9a9;
+    --warn:      #f5a623;
+    --danger:    #f05f5f;
+    --text:      #e2e8f0;
+    --muted:     #64748b;
+    --p1:        #f05f5f;
+    --p2:        #f5a623;
+    --p3:        #4f8ef7;
+    --p4:        #38d9a9;
+    --healthy:   #38d9a9;
+    --degraded:  #f5a623;
+    --critical:  #f05f5f;
+    --font-mono: 'JetBrains Mono', monospace;
+    --font-sans: 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.3;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .layout { position: relative; z-index: 1; display: flex; min-height: 100vh; }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: 220px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 24px 0;
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    padding: 0 20px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo-icon { font-size: 22px; margin-bottom: 4px; }
+  .logo-title {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--accent);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .logo-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  nav { padding: 16px 0; flex: 1; }
+  nav a {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 20px;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 500;
+    transition: all .15s;
+    cursor: pointer;
+    border-left: 2px solid transparent;
+  }
+  nav a:hover, nav a.active {
+    color: var(--text);
+    background: var(--surface2);
+    border-left-color: var(--accent);
+  }
+  nav a.active { color: var(--accent); }
+
+  .sidebar-footer {
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .status-dot {
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--healthy);
+    margin-right: 6px;
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* ── Main Content ── */
+  main {
+    margin-left: 220px;
+    flex: 1;
+    padding: 32px;
+    min-height: 100vh;
+  }
+
+  .page { display: none; animation: fadeIn .2s ease; }
+  .page.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* ── Header ── */
+  .page-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 28px;
+  }
+  .page-title {
+    font-family: var(--font-sans);
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .page-title span { color: var(--accent); }
+  .last-update { font-size: 11px; color: var(--muted); }
+
+  /* ── Cards ── */
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color .2s;
+  }
+  .card:hover { border-color: var(--accent); }
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+  }
+  .card.warn::before { background: var(--warn); }
+  .card.danger::before { background: var(--danger); }
+  .card.success::before { background: var(--accent2); }
+
+  .card-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; margin-bottom: 8px; }
+  .card-value { font-family: var(--font-sans); font-size: 32px; font-weight: 800; color: var(--text); }
+  .card-value.accent { color: var(--accent); }
+  .card-value.success { color: var(--accent2); }
+  .card-value.warn { color: var(--warn); }
+  .card-value.danger { color: var(--danger); }
+  .card-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* ── Tables ── */
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 24px;
+  }
+  .table-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .table-title { font-family: var(--font-sans); font-size: 14px; font-weight: 700; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left;
+    padding: 10px 16px;
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    border-bottom: 1px solid var(--border);
+    font-weight: 500;
+  }
+  td {
+    padding: 12px 16px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--surface2); }
+
+  /* ── Badges ── */
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 8px; border-radius: 4px;
+    font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
+  }
+  .badge-healthy   { background: rgba(56,217,169,.15); color: var(--healthy); }
+  .badge-degraded  { background: rgba(245,166,35,.15);  color: var(--warn); }
+  .badge-critical, .badge-unreachable { background: rgba(240,95,95,.15); color: var(--danger); }
+  .badge-open      { background: rgba(240,95,95,.15); color: var(--danger); }
+  .badge-in_progress { background: rgba(245,166,35,.15); color: var(--warn); }
+  .badge-resolved, .badge-closed { background: rgba(56,217,169,.15); color: var(--healthy); }
+  .badge-p1 { background: rgba(240,95,95,.2); color: var(--p1); }
+  .badge-p2 { background: rgba(245,166,35,.2); color: var(--p2); }
+  .badge-p3 { background: rgba(79,142,247,.2); color: var(--p3); }
+  .badge-p4 { background: rgba(56,217,169,.2); color: var(--p4); }
+
+  /* ── Metric Bar ── */
+  .metric-bar { width: 120px; }
+  .metric-bar-label { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-bottom: 4px; }
+  .bar-bg { background: var(--surface2); border-radius: 2px; height: 4px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 2px; transition: width .5s; }
+  .bar-fill.low    { background: var(--healthy); }
+  .bar-fill.mid    { background: var(--warn); }
+  .bar-fill.high   { background: var(--danger); }
+
+  /* ── Chart ── */
+  .chart-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 24px;
+  }
+  .chart-title { font-family: var(--font-sans); font-size: 14px; font-weight: 700; margin-bottom: 16px; }
+  canvas { display: block; width: 100% !important; }
+
+  /* ── Grid 2 col ── */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  /* ── Button ── */
+  .btn {
+    padding: 5px 12px; border-radius: 4px; border: none;
+    font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all .15s;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { opacity: .85; }
+  .btn-danger  { background: rgba(240,95,95,.15); color: var(--danger); border: 1px solid var(--danger); }
+  .btn-danger:hover { background: var(--danger); color: #fff; }
+  .btn-sm { padding: 3px 8px; font-size: 10px; }
+
+  /* ── Loading ── */
+  .loading { text-align: center; padding: 48px; color: var(--muted); font-size: 12px; }
+
+  /* ── SLA ring ── */
+  .sla-ring-wrap { display: flex; gap: 24px; align-items: center; justify-content: center; padding: 16px; }
+  .sla-ring { position: relative; width: 100px; height: 100px; }
+  .sla-ring svg { transform: rotate(-90deg); }
+  .sla-ring-label { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .sla-ring-pct { font-family: var(--font-sans); font-size: 18px; font-weight: 800; }
+  .sla-ring-sev { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+
+  /* ── Query code ── */
+  .query-code {
+    font-size: 10px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    max-width: 320px;
+  }
+  .exec-time { font-family: var(--font-sans); font-weight: 700; }
+  .exec-time.slow   { color: var(--warn); }
+  .exec-time.critical { color: var(--danger); }
+
+  .tag { font-size: 9px; color: var(--accent); background: rgba(79,142,247,.1); padding: 2px 6px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-icon">🗄️</div>
+    <div class="logo-title">DB Monitor</div>
+    <div class="logo-sub">Cloud-Ready v1.0</div>
+  </div>
+  <nav>
+    <a class="active" onclick="showPage('overview')">📊 &nbsp;Overview</a>
+    <a onclick="showPage('databases')">🗄️ &nbsp;Databases</a>
+    <a onclick="showPage('incidents')">🚨 &nbsp;Incidents</a>
+    <a onclick="showPage('sla')">📋 &nbsp;SLA Report</a>
+    <a onclick="showPage('queries')">🐌 &nbsp;Slow Queries</a>
+  </nav>
+  <div class="sidebar-footer">
+    <span class="status-dot"></span>Monitor ativo<br>
+    <span style="font-size:9px;color:#4a5568;margin-top:4px;display:block">Giovanni Galindo Dias</span>
+  </div>
+</aside>
+
+<!-- Main -->
+<main>
+
+  <!-- OVERVIEW -->
+  <div class="page active" id="page-overview">
+    <div class="page-header">
+      <div class="page-title"><span>//</span> System Overview</div>
+      <div class="last-update" id="last-update-time">carregando...</div>
+    </div>
+    <div class="cards-grid" id="overview-cards">
+      <div class="loading">Carregando métricas...</div>
+    </div>
+    <div class="chart-wrap">
+      <div class="chart-title">CPU & Response Time — Últimas 24h</div>
+      <canvas id="metrics-chart" height="80"></canvas>
+    </div>
+    <div class="grid-2">
+      <div class="table-wrap">
+        <div class="table-head"><span class="table-title">🔴 Incidentes Abertos</span></div>
+        <table id="overview-incidents"><tr><td class="loading">Carregando...</td></tr></table>
+      </div>
+      <div class="table-wrap">
+        <div class="table-head"><span class="table-title">🗄️ Status dos Bancos</span></div>
+        <table id="overview-dbs"><tr><td class="loading">Carregando...</td></tr></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- DATABASES -->
+  <div class="page" id="page-databases">
+    <div class="page-header">
+      <div class="page-title"><span>//</span> Databases</div>
+    </div>
+    <div class="table-wrap">
+      <div class="table-head"><span class="table-title">Bancos Monitorados</span><span class="tag">GCP Cloud SQL Ready</span></div>
+      <table><thead><tr>
+        <th>Nome</th><th>Tipo</th><th>Ambiente</th><th>Status</th>
+        <th>Response Time</th><th>CPU</th><th>Memória</th><th>Último Check</th>
+      </tr></thead>
+      <tbody id="db-table-body"><tr><td colspan="8" class="loading">Carregando...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- INCIDENTS -->
+  <div class="page" id="page-incidents">
+    <div class="page-header">
+      <div class="page-title"><span>//</span> Incident Manager</div>
+    </div>
+    <div class="cards-grid" id="incident-cards"></div>
+    <div class="table-wrap">
+      <div class="table-head"><span class="table-title">Todos os Incidentes</span><span class="tag">ServiceNow-like</span></div>
+      <table><thead><tr>
+        <th>Ticket</th><th>Banco</th><th>Título</th><th>Severity</th>
+        <th>Status</th><th>Abertura</th><th>SLA</th><th>Ação</th>
+      </tr></thead>
+      <tbody id="incidents-table-body"><tr><td colspan="8" class="loading">Carregando...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- SLA -->
+  <div class="page" id="page-sla">
+    <div class="page-header">
+      <div class="page-title"><span>//</span> SLA Report</div>
+    </div>
+    <div class="sla-ring-wrap" id="sla-rings"></div>
+    <div class="table-wrap" style="margin-top:24px">
+      <div class="table-head"><span class="table-title">SLA por Severidade</span></div>
+      <table><thead><tr>
+        <th>Severity</th><th>Total</th><th>Resolvidos</th><th>Estouros</th>
+        <th>Compliance</th><th>Avg Resolução</th>
+      </tr></thead>
+      <tbody id="sla-table-body"><tr><td colspan="6" class="loading">Carregando...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- QUERIES -->
+  <div class="page" id="page-queries">
+    <div class="page-header">
+      <div class="page-title"><span>//</span> Slow Query Analyzer</div>
+    </div>
+    <div class="table-wrap">
+      <div class="table-head"><span class="table-title">Top 10 Queries Lentas</span><span class="tag">Oracle v$sql / pg_stat_statements</span></div>
+      <table><thead><tr>
+        <th>#</th><th>Banco</th><th>Query</th><th>Exec Time</th>
+        <th>Rows Examined</th><th>Rows Returned</th><th>Usuário</th><th>Status</th>
+      </tr></thead>
+      <tbody id="queries-table-body"><tr><td colspan="8" class="loading">Carregando...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+</div>
+
+<!-- Chart.js via CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script>
+const API = 'http://localhost:8000/api';
+let chart = null;
+
+// ── Navigation ──
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('nav a').forEach(a => a.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  document.querySelectorAll('nav a')[['overview','databases','incidents','sla','queries'].indexOf(name)].classList.add('active');
+  loadPage(name);
+}
+
+function loadPage(name) {
+  const loaders = { overview: loadOverview, databases: loadDatabases, incidents: loadIncidents, sla: loadSLA, queries: loadQueries };
+  if (loaders[name]) loaders[name]();
+}
+
+// ── Helpers ──
+function badge(val, prefix='') {
+  const cls = (prefix + val).toLowerCase().replace(/\s/g,'_');
+  return `<span class="badge badge-${cls}">${val}</span>`;
+}
+
+function barFill(pct) {
+  const cls = pct < 60 ? 'low' : pct < 85 ? 'mid' : 'high';
+  return `<div class="metric-bar">
+    <div class="metric-bar-label"><span></span><span>${pct}%</span></div>
+    <div class="bar-bg"><div class="bar-fill ${cls}" style="width:${Math.min(pct,100)}%"></div></div>
+  </div>`;
+}
+
+function fmtDate(dt) {
+  if (!dt) return '—';
+  return new Date(dt).toLocaleString('pt-BR', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+}
+
+async function apiFetch(endpoint) {
+  try {
+    const r = await fetch(API + endpoint);
+    return await r.json();
+  } catch(e) {
+    return null;
+  }
+}
+
+// ── OVERVIEW ──
+async function loadOverview() {
+  const [dbData, incData, metricsData] = await Promise.all([
+    apiFetch('/databases'), apiFetch('/incidents'), apiFetch('/metrics')
+  ]);
+
+  document.getElementById('last-update-time').textContent = 'Atualizado: ' + new Date().toLocaleTimeString('pt-BR');
+
+  if (dbData) {
+    const dbs = dbData.databases || [];
+    const healthy = dbs.filter(d => d.status === 'healthy').length;
+    const degraded = dbs.filter(d => d.status === 'degraded').length;
+    const critical = dbs.filter(d => ['critical','unreachable'].includes(d.status)).length;
+
+    document.getElementById('overview-cards').innerHTML = `
+      <div class="card success"><div class="card-label">Bancos Saudáveis</div><div class="card-value success">${healthy}</div><div class="card-sub">de ${dbs.length} monitorados</div></div>
+      <div class="card warn"><div class="card-label">Degradados</div><div class="card-value warn">${degraded}</div><div class="card-sub">atenção necessária</div></div>
+      <div class="card danger"><div class="card-label">Críticos</div><div class="card-value danger">${critical}</div><div class="card-sub">intervenção imediata</div></div>
+      <div class="card"><div class="card-label">Incidentes Abertos</div><div class="card-value accent">${incData ? incData.open : '—'}</div><div class="card-sub">total: ${incData ? incData.total : '—'}</div></div>
+    `;
+
+    // Overview DB table
+    document.getElementById('overview-dbs').innerHTML = `
+      <tr><th>Banco</th><th>Env</th><th>Status</th></tr>
+      ${dbs.map(d => `<tr>
+        <td>${d.database_name}</td>
+        <td><span style="font-size:10px;color:var(--muted)">${d.environment}</span></td>
+        <td>${badge(d.status || 'unknown')}</td>
+      </tr>`).join('')}
+    `;
+  }
+
+  if (incData) {
+    const open = (incData.incidents || []).filter(i => ['open','in_progress'].includes(i.status)).slice(0,5);
+    document.getElementById('overview-incidents').innerHTML = open.length
+      ? `<tr><th>Ticket</th><th>Severity</th><th>Status</th></tr>
+         ${open.map(i => `<tr><td style="color:var(--accent)">${i.ticket_id}</td><td>${badge(i.severity,'')}</td><td>${badge(i.status)}</td></tr>`).join('')}`
+      : '<tr><td style="text-align:center;padding:24px;color:var(--accent2)">✅ Nenhum incidente aberto</td></tr>';
+  }
+
+  // Chart
+  if (metricsData && metricsData.hourly_metrics) {
+    renderMetricsChart(metricsData.hourly_metrics.slice(0,24).reverse());
+  }
+}
+
+function renderMetricsChart(data) {
+  const ctx = document.getElementById('metrics-chart').getContext('2d');
+  if (chart) chart.destroy();
+
+  const labels = data.map(d => d.hour ? d.hour.split(' ')[1] : '');
+  const cpu = data.map(d => d.avg_cpu || 0);
+  const rt  = data.map(d => Math.min(d.avg_response_ms || 0, 5000) / 50); // scale
+
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'CPU %', data: cpu, borderColor: '#4f8ef7', backgroundColor: 'rgba(79,142,247,.08)', tension: .4, fill: true, pointRadius: 2 },
+        { label: 'Response Time (÷50)', data: rt, borderColor: '#38d9a9', backgroundColor: 'rgba(56,217,169,.05)', tension: .4, fill: true, pointRadius: 2 },
+      ]
+    },
+    options: {
+      responsive: true,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { labels: { color: '#64748b', font: { family: 'JetBrains Mono', size: 11 } } } },
+      scales: {
+        x: { ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: '#1f2d47' } },
+        y: { ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: '#1f2d47' }, min: 0, max: 100 }
+      }
+    }
+  });
+}
+
+// ── DATABASES ──
+async function loadDatabases() {
+  const data = await apiFetch('/databases');
+  if (!data) return;
+  document.getElementById('db-table-body').innerHTML = (data.databases || []).map(d => `
+    <tr>
+      <td style="color:var(--text);font-weight:500">${d.database_name}</td>
+      <td><span style="color:var(--accent);font-size:11px">${d.db_type}</span></td>
+      <td><span style="font-size:10px;color:var(--muted)">${d.environment}</span></td>
+      <td>${badge(d.status || 'unknown')}</td>
+      <td style="font-family:var(--font-sans);font-weight:700;color:${(d.response_time_ms||0)>2000?'var(--danger)':(d.response_time_ms||0)>800?'var(--warn)':'var(--accent2)'}">${d.response_time_ms || '—'}ms</td>
+      <td>${barFill(Math.round(d.cpu_usage_pct || 0))}</td>
+      <td>${barFill(Math.round(d.memory_usage_pct || 0))}</td>
+      <td style="font-size:10px;color:var(--muted)">${fmtDate(d.last_check)}</td>
+    </tr>
+  `).join('');
+}
+
+// ── INCIDENTS ──
+async function loadIncidents() {
+  const data = await apiFetch('/incidents');
+  if (!data) return;
+
+  const inc = data.incidents || [];
+  const bySev = sev => inc.filter(i => i.severity === sev);
+
+  document.getElementById('incident-cards').innerHTML = ['P1','P2','P3','P4'].map(s => {
+    const items = bySev(s);
+    const open = items.filter(i => ['open','in_progress'].includes(i.status)).length;
+    return `<div class="card">
+      <div class="card-label">${s} — ${s==='P1'?'Crítico':s==='P2'?'Alto':s==='P3'?'Médio':'Baixo'}</div>
+      <div class="card-value" style="color:var(--${s.toLowerCase()})">${items.length}</div>
+      <div class="card-sub">${open} aberto(s)</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('incidents-table-body').innerHTML = inc.map(i => {
+    const slaOk = !i.sla_breached;
+    const canResolve = ['open','in_progress'].includes(i.status);
+    return `<tr>
+      <td style="color:var(--accent);font-weight:600">${i.ticket_id}</td>
+      <td style="font-size:11px">${i.database_name}</td>
+      <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${i.title}</td>
+      <td>${badge(i.severity)}</td>
+      <td>${badge(i.status)}</td>
+      <td style="font-size:11px;color:var(--muted)">${fmtDate(i.opened_at)}</td>
+      <td><span style="font-size:10px;color:${slaOk?'var(--accent2)':'var(--danger)'}">${slaOk?'✓ OK':'✗ Estourado'}</span></td>
+      <td>${canResolve ? `<button class="btn btn-sm btn-danger" onclick="resolveIncident('${i.ticket_id}')">Resolver</button>` : '—'}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--muted)">Nenhum incidente encontrado</td></tr>';
+}
+
+async function resolveIncident(ticketId) {
+  const notes = prompt(`Notas de resolução para ${ticketId}:`);
+  if (notes === null) return;
+  try {
+    const r = await fetch(`${API}/incidents/${ticketId}/resolve`, {
+      method: 'PATCH',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({resolution_notes: notes || 'Resolvido via dashboard'})
+    });
+    const data = await r.json();
+    alert(data.success ? `✅ ${ticketId} resolvido!` : `❌ ${data.message}`);
+    loadIncidents();
+  } catch(e) { alert('Erro ao conectar com a API'); }
+}
+
+// ── SLA ──
+async function loadSLA() {
+  const data = await apiFetch('/sla');
+  if (!data) return;
+
+  const colors = { P1: '#f05f5f', P2: '#f5a623', P3: '#4f8ef7', P4: '#38d9a9' };
+  const rows = data.by_severity || [];
+
+  document.getElementById('sla-rings').innerHTML = rows.map(r => {
+    const pct = r.sla_compliance_pct || 0;
+    const color = pct >= 95 ? '#38d9a9' : pct >= 80 ? '#f5a623' : '#f05f5f';
+    const circ = 2 * Math.PI * 38;
+    const dash = circ * (pct / 100);
+    return `<div style="text-align:center">
+      <div class="sla-ring">
+        <svg viewBox="0 0 100 100" width="100" height="100">
+          <circle cx="50" cy="50" r="38" fill="none" stroke="var(--surface2)" stroke-width="8"/>
+          <circle cx="50" cy="50" r="38" fill="none" stroke="${color}" stroke-width="8"
+            stroke-dasharray="${dash} ${circ}" stroke-linecap="round"/>
+        </svg>
+        <div class="sla-ring-label">
+          <div class="sla-ring-pct" style="color:${color}">${pct}%</div>
+          <div class="sla-ring-sev">${r.severity}</div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('sla-table-body').innerHTML = rows.map(r => `
+    <tr>
+      <td>${badge(r.severity)}</td>
+      <td style="font-family:var(--font-sans);font-weight:700">${r.total_incidents}</td>
+      <td style="color:var(--accent2)">${r.resolved || 0}</td>
+      <td style="color:${r.sla_breaches>0?'var(--danger)':'var(--accent2)'}">${r.sla_breaches || 0}</td>
+      <td>
+        <span style="font-family:var(--font-sans);font-weight:700;color:${(r.sla_compliance_pct||0)>=95?'var(--accent2)':(r.sla_compliance_pct||0)>=80?'var(--warn)':'var(--danger)'}">${r.sla_compliance_pct || 0}%</span>
+      </td>
+      <td style="color:var(--muted)">${r.avg_resolution_minutes ? Math.round(r.avg_resolution_minutes) + ' min' : '—'}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--muted)">Sem dados de SLA</td></tr>';
+}
+
+// ── QUERIES ──
+async function loadQueries() {
+  const data = await apiFetch('/queries');
+  if (!data) return;
+
+  document.getElementById('queries-table-body').innerHTML = (data.queries || []).map((q, i) => {
+    const timeCls = q.execution_time_ms > 3000 ? 'critical' : 'slow';
+    return `<tr>
+      <td style="color:var(--muted);font-size:11px">${i+1}</td>
+      <td style="font-size:11px;color:var(--accent)">${q.database_name}</td>
+      <td><div class="query-code" title="${q.query_text}">${q.query_text}</div></td>
+      <td><span class="exec-time ${timeCls}">${q.execution_time_ms}ms</span></td>
+      <td style="font-size:11px;color:var(--muted)">${(q.rows_examined||0).toLocaleString()}</td>
+      <td style="font-size:11px;color:var(--muted)">${(q.rows_returned||0).toLocaleString()}</td>
+      <td style="font-size:11px;color:var(--muted)">${q.user_name || '—'}</td>
+      <td>${badge(q.status)}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--muted)">Nenhuma query lenta capturada</td></tr>';
+}
+
+// ── Init ──
+loadOverview();
+setInterval(() => {
+  const activePage = document.querySelector('.page.active')?.id?.replace('page-','');
+  if (activePage) loadPage(activePage);
+}, 30000);
+</script>
+</body>
+</html>
