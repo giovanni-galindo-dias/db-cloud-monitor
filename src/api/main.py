@@ -48,7 +48,7 @@ class APIHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
-        path = parsed.path.rstrip("/")
+        path = parsed.path.rstrip("/") or "/"
 
         routes = {
             "/":              self._route_root,
